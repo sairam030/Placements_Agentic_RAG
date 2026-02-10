@@ -1,0 +1,47 @@
+# Local System Requirements (RTX 2060 6GB)
+# Optimized for inference with 7B models only
+
+# Document processing (lightweight - only if needed for new documents)
+PyMuPDF>=1.23.0
+python-docx>=1.0.0
+python-pptx>=0.6.21
+openpyxl>=3.1.0
+
+# OCR - Lightweight option (optional, comment out if not processing new docs)
+# easyocr>=1.7.0  # ~2GB VRAM, only enable if needed
+# pytesseract>=0.3.10  # CPU-based alternative
+
+# Image processing
+Pillow>=10.0.0
+
+# LLM backends - Lightweight options for 6GB GPU
+# Option 1: Transformers with optimizations (recommended for RTX 2060)
+transformers>=4.35.0
+torch>=2.0.0
+accelerate>=0.24.0
+bitsandbytes>=0.41.0  # For 4-bit/8-bit quantization
+sentencepiece>=0.1.99
+
+# Option 2: Ollama (uncomment if preferred - very memory efficient)
+# ollama  # Run: pip install ollama
+
+# Option 3: llama-cpp-python (CPU/GPU hybrid, very efficient)
+# llama-cpp-python>=0.2.0  # Run: CMAKE_ARGS="-DLLAMA_CUBLAS=on" pip install llama-cpp-python
+
+# Memory optimization
+optimum>=1.14.0  # For ONNX and quantization support
+peft>=0.6.0  # For LoRA/QLoRA if needed
+
+# RAG Dependencies
+faiss-cpu>=1.7.4  # CPU version is fine for retrieval
+sentence-transformers>=2.2.0
+
+# Data processing
+pandas>=2.0.0
+numpy>=1.24.0
+
+# Utilities
+tqdm>=4.65.0
+
+# Web interface (if using Streamlit)
+streamlit>=1.28.0
