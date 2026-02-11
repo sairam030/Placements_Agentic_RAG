@@ -27,6 +27,10 @@ CRITICAL RULES:
     def synthesize(self, plan: QueryPlan, result: ExecutionResult, feedback: CriticFeedback) -> str:
         """Generate response using LLM."""
         
+        # For LinkedIn queries, use specialized synthesis
+        if plan.intent == "linkedin_networking":
+            return self._synthesize_linkedin(plan, result)
+        
         # For aggregation, use rule-based (more accurate for counts)
         if plan.intent == "aggregation":
             return self._synthesize_aggregation(plan, result)
@@ -208,6 +212,107 @@ CRITICAL RULES:
                 parts.append(semantic["skills_required"][:1000])
         
         return "\n".join(parts) if parts else self._no_data_response(plan)
+    
+    def _synthesize_linkedin(self, plan: QueryPlan, result: ExecutionResult) -> str:
+        """Synthesize LinkedIn/alumni search results."""
+        if not result.tool_results:
+            return "❌ No LinkedIn data available"
+        
+        # Get the LinkedIn tool result
+        linkedin_result = None
+        for tool_result in result.tool_results:
+            if tool_result.tool_name == "linkedin_tool" and tool_result.success:
+                linkedin_result = tool_result
+                break
+        
+        if not linkedin_result or not linkedin_result.data:
+            return "❌ No alumni found"
+        
+        data = linkedin_result.data
+        action = plan.tools_to_use[0].get("action", "search_alumni")
+        
+        # Handle different LinkedIn actions
+        if action == "search_alumni":
+            return self._format_alumni_search(data, plan)
+        elif action == "get_company_info":
+            return self._format_company_info(data, plan)
+        else:
+            return linkedin_result.message
+    
+    def _format_alumni_search(self, data: Dict[str, Any], plan: QueryPlan) -> str:
+        """Format alumni search results."""
+        profiles = data.get("profiles", [])
+        total = data.get("total_found", len(profiles))
+        company = data.get("company", "the company")
+        college = data.get("college", "your college")
+        
+        if total == 0:
+            return f"❌ No alumni from {college} found at {company}"
+        
+        parts = [
+            f"## 🎓 Alumni from {college} at {company}",
+            f"\nFound **{total}** alumni:\n"
+        ]
+        
+        for i, profile in enumerate(profiles, 1):
+            parts.append(f"### {i}. {profile.get('name', 'Unknown')}")
+            parts.append(f"   **Position:** {profile.get('position', 'N/A')}")
+            parts.append(f"   **Headline:** {profile.get('headline', 'N/A')}")
+            parts.append(f"   **Location:** {profile.get('location', 'N/A')}")
+            
+            grad_year = profile.get('graduation_year', 'N/A')
+            if grad_year != 'N/A':
+                parts.append(f"   **Graduation Year:** {grad_year}")
+            
+            mutual = profile.get('mutual_connections', 0)
+            if mutual > 0:
+                parts.append(f"   **Mutual Connections:** {mutual}")
+            
+            profile_url = profile.get('profile_url', '')
+            if profile_url:
+                parts.append(f"   **Profile:** [View on LinkedIn]({profile_url})")
+            
+            parts.append("")  # Empty line between profiles
+        
+        parts.append("\n💡 **Next Steps:**")
+        parts.append("- Review the profiles above")
+        parts.append("- Select up to 10 alumni to connect with")
+        parts.append("- Prepare a personalized connection message")
+        parts.append("- Use the system to send connection requests")
+        
+        return "\n".join(parts)
+    
+    def _format_company_info(self, data: Dict[str, Any], plan: QueryPlan) -> str:
+        """Format company information."""
+        parts = [
+            f"## 🏢 {data.get('name', 'Company')} - LinkedIn Information\n"
+        ]
+        
+        if data.get('about'):
+            parts.append(f"**About:** {data['about'][:300]}...")
+        
+        parts.append(f"\n**Industry:** {data.get('industry', 'N/A')}")
+        parts.append(f"**Size:** {data.get('size', 'N/A')}")
+        parts.append(f"**Headquarters:** {data.get('headquarters', 'N/A')}")
+        
+        if data.get('founded'):
+            parts.append(f"**Founded:** {data['founded']}")
+        
+        if data.get('specialties'):
+            specialties = data['specialties']
+            if isinstance(specialties, list):
+                parts.append(f"\n**Specialties:** {', '.join(specialties[:5])}")
+        
+        if data.get('website'):
+            parts.append(f"\n**Website:** {data['website']}")
+        
+        if data.get('linkedin_url'):
+            parts.append(f"**LinkedIn:** {data['linkedin_url']}")
+        
+        if data.get('alumni_count'):
+            parts.append(f"\n**Alumni from your college:** {data['alumni_count']}")
+        
+        return "\n".join(parts)
     
     def _no_data_response(self, plan: QueryPlan) -> str:
         return f"""❌ **No information found**

@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from typing import Dict, List, Any, Optional
 from dataclasses import dataclass, field
 
-from tools import FactsLookupTool, SemanticRAGTool, CompareCompaniesTool
+from tools import FactsLookupTool, SemanticRAGTool, CompareCompaniesTool, LinkedInTool
 from tools.base_tool import ToolResult
 from agent.planner import QueryPlan, ToolType
 
@@ -35,10 +35,11 @@ class Executor:
     
     SEMANTIC_TOP_K = 3
     
-    def __init__(self):
+    def __init__(self, college_name: str = "IIT"):
         self.facts_tool = FactsLookupTool()
         self.semantic_tool = SemanticRAGTool()
         self.compare_tool = CompareCompaniesTool()
+        self.linkedin_tool = LinkedInTool(college_name=college_name)
     
     def execute(self, plan: QueryPlan) -> ExecutionResult:
         """Execute plan."""
@@ -59,6 +60,8 @@ class Executor:
                     result = self._execute_compare(params, plan)
                 elif tool_type == ToolType.HYBRID_SEARCH.value:
                     result = self._execute_hybrid(params, plan)
+                elif tool_type == ToolType.LINKEDIN_TOOL.value:
+                    result = self._execute_linkedin(params, plan)
                 else:
                     errors.append(f"Unknown tool: {tool_type}")
                     continue
@@ -201,3 +204,86 @@ class Executor:
                         enriched[company_display]["semantic"][cat] = combined
         
         return enriched
+    
+    def _execute_linkedin(self, params: Dict[str, Any], plan: QueryPlan) -> ToolResult:
+        """Execute LinkedIn tool."""
+        action = params.get("action", "search_alumni")
+        
+        # Extract company from plan if not in params
+        company = params.get("company")
+        if not company and plan.companies_mentioned:
+            company = plan.companies_mentioned[0]
+        
+        # Fallback: Try to extract company from query text
+        if not company:
+            company = self._extract_company_from_query(plan.original_query)
+        
+        if action == "search_alumni":
+            limit = params.get("limit", 10)
+            return self.linkedin_tool.execute(
+                query=plan.original_query,
+                action="search_alumni",
+                company=company,
+                limit=limit
+            )
+        
+        elif action == "get_profile_details":
+            profile_ids = params.get("profile_ids", [])
+            return self.linkedin_tool.execute(
+                query=plan.original_query,
+                action="get_profile_details",
+                profile_ids=profile_ids
+            )
+        
+        elif action == "send_connection_request":
+            profile_ids = params.get("profile_ids", [])
+            message = params.get("message", "")
+            return self.linkedin_tool.execute(
+                query=plan.original_query,
+                action="send_connection_request",
+                profile_ids=profile_ids,
+                message=message
+            )
+        
+        elif action == "get_company_info":
+            return self.linkedin_tool.execute(
+                query=plan.original_query,
+                action="get_company_info",
+                company=company
+            )
+        
+        else:
+            return ToolResult(
+                success=False,
+                data=None,
+                message=f"Unknown LinkedIn action: {action}",
+                tool_name="linkedin_tool",
+                query=plan.original_query
+            )
+    
+    def _extract_company_from_query(self, query: str) -> str:
+        """Extract company name from query text as fallback."""
+        import re
+        
+        # Common patterns
+        patterns = [
+            r'at\s+(\w+)',  # "at Google", "at Intel"
+            r'working\s+at\s+(\w+)',  # "working at Microsoft"
+            r'from\s+(\w+)',  # "from Amazon"
+            r'in\s+(\w+)',  # "in Apple"
+        ]
+        
+        query_lower = query.lower()
+        for pattern in patterns:
+            match = re.search(pattern, query_lower)
+            if match:
+                company = match.group(1).capitalize()
+                return company
+        
+        # Last resort: look for capitalized words (likely company names)
+        words = query.split()
+        for word in words:
+            if word[0].isupper() and len(word) > 2 and word not in ['Connect', 'Find', 'Show', 'Get', 'Tell']:
+                return word
+        
+        return None

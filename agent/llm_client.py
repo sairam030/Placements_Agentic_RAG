@@ -61,7 +61,7 @@ class AgentLLM:
         try:
             import ollama
             self.ollama_client = ollama
-            self.model_name = "llama3.1:8b"
+            self.model_name = "qwen2:7b"
             logger.info(f"Using Ollama with model: {self.model_name}")
         except Exception as e:
             logger.warning(f"Ollama not available: {e}")

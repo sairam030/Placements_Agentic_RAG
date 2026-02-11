@@ -13,6 +13,7 @@ class ToolType(Enum):
     SEMANTIC_SEARCH = "semantic_search"
     COMPARE_COMPANIES = "compare_companies"
     HYBRID_SEARCH = "hybrid_search"
+    LINKEDIN_TOOL = "linkedin_tool"
 
 
 @dataclass
@@ -49,6 +50,11 @@ Available tools:
 4. **hybrid_search** - For queries needing BOTH facts AND descriptions
    - Use for: detailed company info, selection process details, comprehensive queries
 
+5. **linkedin_tool** - For LinkedIn networking and alumni search:
+   - Actions: search_alumni, get_profile_details, send_connection_request, get_company_info
+   - Use for: finding college alumni at companies, connecting with alumni, getting LinkedIn company details
+   - Keywords: "connect", "alumni", "reach out", "network", "LinkedIn", "contact"
+
 Analyze the query and decide the best tool(s) to use."""
 
     def __init__(self, known_companies: List[str] = None, use_llm: bool = True):
@@ -70,6 +76,34 @@ Analyze the query and decide the best tool(s) to use."""
     def _analyze_with_llm(self, query: str, detected_companies: List[str]) -> QueryPlan:
         """Use LLM to analyze query and create plan."""
         
+        # First, check for LinkedIn-specific queries
+        linkedin_keywords = ['connect', 'alumni', 'alumini', 'alumnus', 'alum',
+                           'reach out', 'network', 'linkedin', 
+                           'contact', 'introduce', 'connection', 'cold message', 
+                           'recent graduates', 'working at']
+        
+        query_lower = query.lower()
+        if any(keyword in query_lower for keyword in linkedin_keywords):
+            # This is a LinkedIn query - route to linkedin_tool
+            return QueryPlan(
+                original_query=query,
+                intent="linkedin_networking",
+                tools_to_use=[{
+                    "tool": "linkedin_tool",
+                    "action": "search_alumni",
+                    "params": {
+                        "company": detected_companies[0] if detected_companies else None,
+                        "limit": 10
+                    }
+                }],
+                is_comparison=False,
+                companies_mentioned=detected_companies,
+                attributes_requested=[],
+                needs_enrichment=False,
+                fallback_to_hybrid=False,
+                reasoning="Query contains LinkedIn/alumni networking keywords, routing to LinkedIn tool"
+            )
+        
         prompt = f"""Analyze this placement query and create an execution plan.
 
 **Query:** "{query}"
@@ -79,21 +113,22 @@ Analyze the query and decide the best tool(s) to use."""
 Return JSON:
 ```json
 {{
-    "intent": "aggregation|comparison|company_detail|general",
+    "intent": "aggregation|comparison|company_detail|linkedin_networking|general",
     "reasoning": "brief explanation",
     "companies": ["company1"],
     "attributes": ["stipend", "selection", "skills", "eligibility", "location"],
     "is_aggregation": true/false,
     "is_comparison": true/false,
     "tool": {{
-        "name": "facts_lookup|semantic_search|compare_companies|hybrid_search",
-        "action": "filter_by_location|get_company_details|etc (for facts_lookup)",
+        "name": "facts_lookup|semantic_search|compare_companies|hybrid_search|linkedin_tool",
+        "action": "filter_by_location|get_company_details|search_alumni|etc",
         "params": {{"location": "Bangalore", "company": "dell", "min_value": 40000}}
     }}
 }}
 ```
 
 RULES:
+- For "connect/alumni/reach out/network" queries → linkedin_tool with search_alumni action
 - For "how many/list/which companies" → facts_lookup with appropriate filter action
 - For "company X details/selection/skills" → hybrid_search (needs both facts + semantic)
 - For "compare X and Y" → compare_companies
@@ -136,6 +171,32 @@ Return only valid JSON:"""
     def _analyze_rule_based(self, query: str, companies: List[str]) -> QueryPlan:
         """Fallback rule-based analysis."""
         query_lower = query.lower()
+        
+        # LinkedIn/Alumni detection (highest priority)
+        linkedin_keywords = ['connect', 'alumni', 'alumini', 'alumnus', 'alum',
+                           'reach out', 'network', 'linkedin', 
+                           'contact', 'introduce', 'connection', 'cold message', 
+                           'recent graduates', 'working at']
+        
+        if any(keyword in query_lower for keyword in linkedin_keywords):
+            return QueryPlan(
+                original_query=query,
+                intent="linkedin_networking",
+                tools_to_use=[{
+                    "tool": "linkedin_tool",
+                    "action": "search_alumni",
+                    "params": {
+                        "company": companies[0] if companies else None,
+                        "limit": 10
+                    }
+                }],
+                is_comparison=False,
+                companies_mentioned=companies,
+                attributes_requested=[],
+                needs_enrichment=False,
+                fallback_to_hybrid=False,
+                reasoning="Query contains LinkedIn/alumni networking keywords"
+            )
         
         # Aggregation detection
         is_aggregation = any(p in query_lower for p in ['how many', 'list all', 'which companies', 'count'])

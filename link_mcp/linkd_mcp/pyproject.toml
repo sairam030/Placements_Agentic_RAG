@@ -1,0 +1,10 @@
+[project]
+name = "linkd-mcp"
+version = "0.1.0"
+description = "LinkedIn MCP Server for RAG systems - company info, alumni search, and messaging"
+requires-python = ">=3.10"
+dependencies = [
+    "mcp[cli]>=1.2.0",
+    "linkedin-api>=2.2.0",
+    "python-dotenv>=1.0.0",
+]

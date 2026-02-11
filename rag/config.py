@@ -3,7 +3,7 @@
 from pathlib import Path
 
 # Base paths
-BASE_DIR = Path("/data/shreyas25/sairam/placements_data/v_rag")
+BASE_DIR = Path("/home/ram/v_rag")
 OUTPUT_DIR = BASE_DIR / "output"
 RAG_DIR = BASE_DIR / "rag_index"
 
